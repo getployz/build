@@ -71,9 +71,7 @@ jobs:
       # and the attest key the build secrets opened with, so a run fed another key never
       # shares an entry with an honest build.
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
-      # `exec` makes ployz the step's process, so GitHub's cancel or timeout signals it and
-      # it stops each build, cleans up and reports what it can. It prints one result line
-      # per Service it pushed, even when another failed, and exits nonzero then.
+      # `exec` makes ployz the step's process, so GitHub's cancel or timeout signals it.
       - name: Build and push
         shell: bash
         env:
