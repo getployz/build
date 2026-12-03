@@ -18,9 +18,9 @@ JSON
 
 cat >"$tmp/stubs/curl" <<STUB
 #!/usr/bin/env bash
-out=; url=; status=; data=
+out=; url=; status=; data=; headers=/dev/null
 while [ \$# -gt 0 ]; do
-  case "\$1" in -o) out=\$2; shift ;; -w) status=200; shift ;; --data-binary) data=\${2#@}; shift ;; -H|-X) shift ;; -*) ;; *) url=\$1 ;; esac
+  case "\$1" in -o) out=\$2; shift ;; -D) headers=\$2; shift ;; -w) status=200; shift ;; --data-binary) data=\${2#@}; shift ;; -H|-X) shift ;; -*) ;; *) url=\$1 ;; esac
   shift
 done
 case "\$url" in
@@ -35,6 +35,7 @@ case "\$url" in
     if [ "\${CHECK_IN:-}" = unreachable ] && [ "\$(wc -l <"$tmp/check-ins")" = 1 ]; then echo "curl: (7) Failed to connect" >&2; exit 7; fi
     if [ "\${CHECK_IN:-}" = refused ]; then
       echo '{"_tag":"PublicError","code":"CONFLICT","message":"This build already started or is no longer wanted."}' >"\$out"; status=409
+      printf 'HTTP/2 409\r\nPloyz-Refusal-Reason: not_wanted\r\n\r\n' >"\$headers"
     elif [ "\${CHECK_IN:-}" = bad-version ]; then jq '.ployzVersion = "0.1.0; curl evil.test"' "$tmp/check-in.json" >"\$out"
     elif [ "\${CHECK_IN:-}" = holder ]; then jq --arg machine "$machine" 'del(.grant) + {machine: \$machine}' "$tmp/check-in.json" >"\$out"
     else cp "$tmp/check-in.json" "\$out"; fi ;;
@@ -135,7 +136,7 @@ CHECK_IN=unreachable "$here/prepare.sh" >/dev/null 2>&1 || { echo "FAIL: an unre
 [ "$(wc -l <"$tmp/check-ins")" = 2 ] || { echo "FAIL: check-in tries after a connection failure" >&2; exit 1; }
 rm "$tmp/check-ins"
 if log=$(CHECK_IN=refused "$here/prepare.sh" 2>&1); then echo "FAIL: a refused check-in passed" >&2; exit 1; fi
-grep -qF "::error::Ployz Cloud refused the check-in for build $build (HTTP 409: This build already started or is no longer wanted.)" <<<"$log" ||
+grep -qF "::error::Ployz Cloud refused the check-in for build $build (HTTP 409, not_wanted: This build already started or is no longer wanted.)" <<<"$log" ||
   { echo "FAIL: a refused check-in did not print Cloud's answer" >&2; echo "$log" >&2; exit 1; }
 [ "$(wc -l <"$tmp/check-ins")" = 1 ] || { echo "FAIL: a refused check-in was retried" >&2; exit 1; }
 
