@@ -71,6 +71,9 @@ jobs:
       # and the attest key the build secrets opened with, so a run fed another key never
       # shares an entry with an honest build.
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
+      # `exec` makes ployz the step's process, so GitHub's cancel or timeout signals it and
+      # it stops each build, cleans up and reports what it can. It prints one result line
+      # per Service it pushed, even when another failed, and exits nonzero then.
       - name: Build and push
         shell: bash
         env:
@@ -79,11 +82,21 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/ployz-build"
-          trap 'rm -rf "$work"' EXIT
-          TMPDIR="$work/tmp" "$work/bin/ployz" build \
+          TMPDIR="$work/tmp" exec "$work/bin/ployz" build \
             --cloud "$PLOYZ_CLOUD" \
             --commit "$PLOYZ_COMMIT" \
             --source "$GITHUB_WORKSPACE" \
             --events "$work/events.jsonl" >"$work/result.json"
-          digest=$(jq -r '.digest' "$work/result.json")
-          echo "Pushed \`$digest\` to the Server." >>"$GITHUB_STEP_SUMMARY"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ployz-build"
+          trap 'rm -rf "$work"' EXIT
+          if [ -s "$work/result.json" ]; then
+            jq -r '"Pushed `\(.digest)`" + (if .service then " for \(.service)" else "" end) + " to the Server."' \
+              "$work/result.json" >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "Nothing was pushed." >>"$GITHUB_STEP_SUMMARY"
+          fi
