@@ -5,16 +5,21 @@ name: Ployz build
 # caller cannot add steps to this job.
 #
 # It builds the commit GitHub ran, or the `commit` input for an approved or reviewed build,
-# and never one Cloud names. `ployz build --cloud` makes this build's keys, asks GitHub for
+# and never one Cloud names. `ployz build` makes this build's keys, asks GitHub for
 # the tokens the Server checks, and opens the build secrets only when the Cluster's attest
 # key sealed them.
 on:
   workflow_call:
     inputs:
-      cloud:
-        description: Ployz Cloud origin, such as https://ployz.dev.
+      cluster:
+        description: The Cluster to build for and the Server to check in with, as <Sealing public key>:<Server identity>@<ip>[,<ip>...].
         required: true
         type: string
+      runner:
+        description: The label of the runner to build on, GitHub's or your own.
+        required: false
+        type: string
+        default: ubuntu-latest
       commit:
         description: A commit other than the one GitHub ran, for an approved or reviewed build. Empty builds the run's own commit.
         required: false
@@ -25,7 +30,7 @@ permissions:
   id-token: write
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     permissions:
       contents: read
       id-token: write
@@ -75,13 +80,13 @@ jobs:
       - name: Build and push
         shell: bash
         env:
-          PLOYZ_CLOUD: ${{ inputs.cloud }}
+          PLOYZ_CLUSTER: ${{ inputs.cluster }}
+          PLOYZ_GITHUB_READER: ${{ github.token }}
           PLOYZ_COMMIT: ${{ inputs.commit || github.sha }}
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/ployz-build"
           TMPDIR="$work/tmp" exec "$work/bin/ployz" build \
-            --cloud "$PLOYZ_CLOUD" \
             --commit "$PLOYZ_COMMIT" \
             --source "$GITHUB_WORKSPACE" \
             --events "$work/events.jsonl" >"$work/result.json"
